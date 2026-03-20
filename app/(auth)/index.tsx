@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, Text, StyleSheet } from 'react-native';
 import { supabase } from '../../src/libs/supabase';
 
 export default function Index() {
@@ -15,24 +15,40 @@ export default function Index() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
 
-      if (session?.user) {
-        // Check if user is a seller
-        const { data: sellerData } = await supabase
-          .from('sellers')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .single();
-
-        if (sellerData) {
-          router.replace('/(seller)/dashboard');
-        } else {
-          // Buyer flow (to be implemented)
-          router.replace('/roleSelection');
-        }
-      } else {
-        // No session, show welcome screen
+      if (!session?.user) {
         router.replace('/roleSelection');
+        return;
       }
+
+      const userId = session.user.id;
+
+      // Check seller first
+      const { data: sellerData } = await supabase
+        .from('sellers')
+        .select('id')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (sellerData) {
+        router.replace('/(seller)/dashboard');
+        return;
+      }
+
+      // Check buyer
+      const { data: buyerData } = await supabase
+        .from('buyers')
+        .select('id')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (buyerData) {
+        router.replace('/(buyer)/dashboard');
+        return;
+      }
+
+      // Authenticated but no profile found — send to role selection
+      router.replace('/roleSelection');
+
     } catch (error) {
       console.error('Auth check error:', error);
       router.replace('/roleSelection');
@@ -45,6 +61,7 @@ export default function Index() {
     return (
       <View style={styles.container}>
         <ActivityIndicator size="large" color="#7B1FA2" />
+        <Text style={styles.loadingText}>Loading...</Text>
       </View>
     );
   }
@@ -58,5 +75,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#F5F6F8',
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#888',
   },
 });
